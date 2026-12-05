@@ -1,20 +1,26 @@
-package com.alphax.mobile;
+
 package com.alphax.mobile;
 
-import android.app.*;
-import android.os.*;
-import android.content.*;
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.os.Bundle;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.Intent;
 import android.graphics.Color;
-import android.view.*;
+import android.view.Gravity;
 import android.widget.*;
 
 public class MainActivity extends Activity {
 
-    private final int BG = 0xFF080D16;
-    private final int PANEL = 0xFF121D2B;
-    private final int GREEN = 0xFF00E5A8;
+    private static final int BG = 0xFF080D16;
+    private static final int PANEL = 0xFF121D2B;
+    private static final int GREEN = 0xFF00E5A8;
+
     private LinearLayout content;
-    private TextView info;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable timerTask;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,9 +38,9 @@ public class MainActivity extends Activity {
         menu.setPadding(10, 20, 10, 10);
         menu.setBackgroundColor(PANEL);
 
-        root.addView(menu, new LinearLayout.LayoutParams(dp(155), -1));
+        root.addView(menu, new LinearLayout.LayoutParams(dp(125), -1));
 
-        TextView logo = makeText("ALPHA X", 25, GREEN);
+        TextView logo = makeText("ALPHA X", 23, GREEN);
         logo.setGravity(Gravity.CENTER);
         menu.addView(logo, new LinearLayout.LayoutParams(-1, dp(75)));
 
@@ -46,19 +52,17 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(20, 20, 20, 20);
+        content.setPadding(16, 20, 16, 20);
         scroll.addView(content);
 
-        root.addView(scroll,
-            new LinearLayout.LayoutParams(0, -1, 1));
+        root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
 
         setContentView(root);
         home();
     }
 
     private int dp(int n) {
-        return (int)(n * getResources()
-            .getDisplayMetrics().density);
+        return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private TextView makeText(String s, int size, int color) {
@@ -70,8 +74,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private void addMenu(LinearLayout menu, String name,
-                         Runnable action) {
+    private void addMenu(LinearLayout menu, String name, Runnable action) {
         Button b = new Button(this);
         b.setText(name);
         b.setTextColor(Color.WHITE);
@@ -117,68 +120,72 @@ public class MainActivity extends Activity {
         ActivityManager am =
             (ActivityManager)getSystemService(ACTIVITY_SERVICE);
 
-        ActivityManager.MemoryInfo memory =
-            new ActivityManager.MemoryInfo();
-
-        am.getMemoryInfo(memory);
-
-        card("الذاكرة المتاحة: " +
-            (memory.availMem / 1024 / 1024) + " MB");
+        if (am != null) {
+            ActivityManager.MemoryInfo memory =
+                new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(memory);
+            card("الذاكرة المتاحة: " +
+                (memory.availMem / 1024 / 1024) + " MB");
+        }
 
         card("الشركة: " + Build.MANUFACTURER);
         card("الجهاز: " + Build.MODEL);
         card("إصدار Android: " + Build.VERSION.RELEASE);
         card("عدد الأنوية: " +
             Runtime.getRuntime().availableProcessors());
-
         card("معدل تحديث الشاشة: " +
-            getWindowManager().getDefaultDisplay()
-                .getRefreshRate() + " Hz");
+            getWindowManager().getDefaultDisplay().getRefreshRate() + " Hz");
     }
 
     private void training() {
         heading("اختبار النقر اليدوي");
         card("اختبر سرعة استجابتك لمدة 10 ثوانٍ.");
 
-        TextView result = makeText(
-            "عدد النقرات: 0", 20, GREEN);
+        TextView result = makeText("عدد النقرات: 0", 20, GREEN);
         content.addView(result);
 
         Button start = new Button(this);
         start.setText("ابدأ الاختبار");
+        start.setAllCaps(false);
         content.addView(start);
 
         start.setOnClickListener(v -> {
             final int[] taps = {0};
-            final int[] time = {10};
+            final long end = System.currentTimeMillis() + 10000;
 
-            start.setEnabled(false);
             start.setText("المس هنا للتدريب");
+            result.setText("النقرات: 0 | الوقت: 10");
 
             start.setOnClickListener(x -> {
-                taps[0]++;
-                result.setText("النقرات: " + taps[0] +
-                    " | الوقت: " + time[0]);
+                if (System.currentTimeMillis() < end) {
+                    taps[0]++;
+                    long left = Math.max(0,
+                        (end - System.currentTimeMillis() + 999) / 1000);
+                    result.setText("النقرات: " + taps[0] +
+                        " | الوقت: " + left);
+                }
             });
 
-            Handler handler = new Handler();
-            Runnable timer = new Runnable() {
+            if (timerTask != null) handler.removeCallbacks(timerTask);
+
+            timerTask = new Runnable() {
+                @Override
                 public void run() {
-                    time[0]--;
-                    if (time[0] <= 0) {
-                        start.setEnabled(true);
+                    long left = end - System.currentTimeMillis();
+
+                    if (left <= 0) {
                         start.setText("إعادة الاختبار");
                         start.setOnClickListener(x -> training());
-                        result.setText("انتهى الاختبار! مجموع النقرات: "
-                            + taps[0]);
+                        result.setText("انتهى الاختبار! مجموع النقرات: " + taps[0]);
                     } else {
                         result.setText("النقرات: " + taps[0] +
-                            " | الوقت: " + time[0]);
-                        handler.postDelayed(this, 1000);
+                            " | الوقت: " + ((left + 999) / 1000));
+                        handler.postDelayed(this, 200);
                     }
                 }
             };
-            handler.postDelayed(timer, 1000);
+
+            handler.postDelayed(timerTask, 200);
         });
     }
 
@@ -191,17 +198,18 @@ public class MainActivity extends Activity {
         seek.setProgress(9);
         content.addView(seek);
 
-        TextView value = makeText(
-            "قيمة التدريب: 10", 18, GREEN);
+        TextView value = makeText("قيمة التدريب: 10", 18, GREEN);
         content.addView(value);
 
         seek.setOnSeekBarChangeListener(
             new SeekBar.OnSeekBarChangeListener() {
-                public void onProgressChanged(
-                    SeekBar s, int p, boolean user) {
+                @Override
+                public void onProgressChanged(SeekBar s, int p, boolean user) {
                     value.setText("قيمة التدريب: " + (p + 1));
                 }
+                @Override
                 public void onStartTrackingTouch(SeekBar s) {}
+                @Override
                 public void onStopTrackingTouch(SeekBar s) {}
             });
     }
@@ -215,17 +223,20 @@ public class MainActivity extends Activity {
         };
 
         for (String name : packages) {
-            Intent intent =
-                getPackageManager().getLaunchIntentForPackage(name);
-
+            Intent intent = getPackageManager().getLaunchIntentForPackage(name);
             if (intent != null) {
                 startActivity(intent);
                 return;
             }
         }
 
-        Toast.makeText(this,
-            "لم يتم العثور على اللعبة",
+        Toast.makeText(this, "لم يتم العثور على اللعبة",
             Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (timerTask != null) handler.removeCallbacks(timerTask);
+        super.onDestroy();
     }
 }
